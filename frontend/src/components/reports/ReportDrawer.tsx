@@ -1,0 +1,126 @@
+"use client";
+
+import { useMemo } from "react";
+import { Ban, CircleCheck, MapPin, Camera } from "lucide-react";
+import type { Asset, Report } from "@/types";
+import { Badge, Button, Drawer } from "@/components/common/ui";
+import { BRANCH_NAMES } from "@/data/himadri";
+import { REPORT_STATUS_LABEL, SYMPTOM_LABEL, formatDateTime } from "@/utils/format";
+
+const STATUS_TONE = { pending: "warning", verified: "stable", rejected: "neutral" } as const;
+
+interface ReportDrawerProps {
+  report: Report | null;
+  assets: Asset[];
+  householdReports: Report[];
+  canAct: boolean;
+  onClose: () => void;
+  onVerify: (report: Report) => void;
+  onReject: (report: Report) => void;
+  onViewMap: (householdId: string) => void;
+}
+
+export default function ReportDrawer({
+  report,
+  assets,
+  householdReports,
+  canAct,
+  onClose,
+  onVerify,
+  onReject,
+  onViewMap,
+}: ReportDrawerProps) {
+  const household = useMemo(() => assets.find((a) => a.id === report?.householdId), [assets, report]);
+  const junction = useMemo(() => assets.find((a) => a.id === household?.connections[0]), [assets, household]);
+
+  if (!report) return null;
+  const isSim = report.origin === "simulation";
+  const actionable = canAct && !isSim && report.status === "pending";
+
+  return (
+    <Drawer
+      open={!!report}
+      onClose={onClose}
+      title={`Report ${report.id}`}
+      footer={
+        <>
+          <Button size="sm" onClick={() => onViewMap(report.householdId)} icon={<MapPin className="h-3.5 w-3.5" />}>
+            View on map
+          </Button>
+          {actionable && (
+            <>
+              <Button size="sm" variant="secondary" onClick={() => onReject(report)} icon={<Ban className="h-3.5 w-3.5" />}>
+                Reject
+              </Button>
+              <Button size="sm" variant="primary" onClick={() => onVerify(report)} icon={<CircleCheck className="h-3.5 w-3.5" />}>
+                Verify report
+              </Button>
+            </>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={STATUS_TONE[report.status]}>{REPORT_STATUS_LABEL[report.status]}</Badge>
+          {isSim && <Badge tone="warning">SIMULATED</Badge>}
+          {report.origin === "resident" && <Badge tone="ice">Resident submission</Badge>}
+        </div>
+
+        <dl className="grid grid-cols-[8rem_1fr] gap-y-3 text-sm">
+          <dt className="text-muted">Symptom</dt>
+          <dd className="font-medium text-ink">{SYMPTOM_LABEL[report.symptom]}</dd>
+          <dt className="text-muted">Submitted</dt>
+          <dd className="text-ink">{formatDateTime(report.submittedAt)}</dd>
+          <dt className="text-muted">Household</dt>
+          <dd className="font-mono text-ink">{report.householdId}</dd>
+          <dt className="text-muted">Branch</dt>
+          <dd className="text-ink">{report.branch ? `Branch ${report.branch} · ${BRANCH_NAMES[report.branch]}` : "—"}</dd>
+          <dt className="text-muted">Connected at</dt>
+          <dd className="font-mono text-ink">{junction?.id ?? "—"}</dd>
+          <dt className="text-muted">Photo</dt>
+          <dd className="flex items-center gap-1.5 text-ink">
+            {report.hasPhoto ? (
+              <>
+                <Camera className="h-3.5 w-3.5 text-muted" aria-hidden="true" /> Attached by resident
+              </>
+            ) : (
+              "None attached"
+            )}
+          </dd>
+        </dl>
+
+        <section aria-labelledby="report-description">
+          <h3 id="report-description" className="text-xs font-medium uppercase tracking-[0.06em] text-muted">Resident description</h3>
+          <p className="mt-2 rounded-md bg-canvas p-3 text-sm text-ink">{report.description || "No description was provided."}</p>
+        </section>
+
+        <section aria-labelledby="household-reports">
+          <h3 id="household-reports" className="text-xs font-medium uppercase tracking-[0.06em] text-muted">
+            Other reports from this household
+          </h3>
+          {householdReports.length <= 1 ? (
+            <p className="mt-2 text-sm text-muted">No other reports from this household.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-line rounded-md border border-line">
+              {householdReports
+                .filter((r) => r.id !== report.id)
+                .map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <span className="text-ink">{SYMPTOM_LABEL[r.symptom]}</span>
+                    <span className="text-xs text-muted">{formatDateTime(r.submittedAt)} · {REPORT_STATUS_LABEL[r.status]}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
+
+        {isSim && (
+          <p className="rounded-md border border-amber/40 bg-amber/[0.08] p-3 text-sm text-ink">
+            Simulated reports are generated by the demonstration scenario and cannot be verified or rejected.
+          </p>
+        )}
+      </div>
+    </Drawer>
+  );
+}
